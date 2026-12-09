@@ -1,0 +1,22 @@
+// Bàn cờ 8x8 mẫu cơ bản ('.' = ô trống, 'X' = có gạch)
+........
+........
+..XX....
+..XX....
+XXXX.XXX
+....XXXX
+...XX...
+...XX...
+
+// Mảnh 1
+X
+X
+X
+
+// Mảnh 2
+XX
+XX
+
+// Mảnh 3
+XXX
+.X.

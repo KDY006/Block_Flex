@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "block-blast-solver"
+version = "0.1.0"
+description = "Survival-oriented Block Blast Solver with OpenCV vision and PyQt6 overlay for 3uTools"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+vision = [
+    "numpy>=1.26",
+    "opencv-contrib-python>=4.9",
+    "pillow>=10.0",
+    "PyQt6>=6.6",
+    "pywin32>=306; sys_platform == 'win32'",
+]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+block-blast = "block_blast.cli:main"
+block-blast-overlay = "block_blast.app.main_window:run_app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

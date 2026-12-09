@@ -1,0 +1,22 @@
+// Thế cờ hẹp: Bắt buộc phải đặt Mảnh 2 (3x1) trước để ăn 3 hàng, mới có chỗ cho 3x3 và 1x4
+.X.X.X.X
+XXXX.XXX
+XXXX.XXX
+XXXX.XXX
+X.X.X.X.
+.X.X.X.X
+X.X.X.X.
+.X.X.X.X
+
+// Mảnh 1 (3x3 - không thể đặt trước)
+XXX
+XXX
+XXX
+
+// Mảnh 2 (3x1 - chìa khóa mở bàn cờ)
+X
+X
+X
+
+// Mảnh 3 (1x4)
+XXXX

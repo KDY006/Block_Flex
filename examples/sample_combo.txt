@@ -1,0 +1,21 @@
+// Thế cờ ăn chéo hàng + cột (combo giải phóng không gian)
+..XXXXXX
+..XXXXXX
+....XXXX
+..X.....
+..X.....
+..X.....
+..X.....
+..X.....
+
+// Mảnh 1 (L ngược 3x3)
+..X
+..X
+XXX
+
+// Mảnh 2 (2x2)
+XX
+XX
+
+// Mảnh 3 (1x3)
+XXX
