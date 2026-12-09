@@ -1,35 +1,63 @@
-# Block Blast Solver
+# Block Blast Solver (`Block_Flex`)
 
-Ứng dụng hỗ trợ chơi game **Block Blast!** ($8 \times 8$) tối ưu hóa khả năng **sinh tồn vô hạn**.
-
-Xem chi tiết kiến trúc tại [PLAN.md](PLAN.md) và hướng dẫn sử dụng chi tiết tại [cach_chay.md](cach_chay.md).
-
-## Phase 2: Chơi thực tế trên iPhone qua 3uTools (OpenCV + PyQt6 Overlay)
-
-1. Kết nối iPhone với laptop bằng dây cáp USB và bật trình chiếu màn hình trên **3uTools** (AirPlayer).
-2. Mở ứng dụng trợ lý bằng cách nhấp đúp **`run_overlay.bat`** hoặc chạy:
-   ```powershell
-   py -3.11 run_overlay.py
-   ```
-3. Chọn cửa sổ **3uTools / AirPlayer**, bấm **Hiệu chỉnh khung (Calibrate)** để tự động nhận diện lưới $8 \times 8$ và khay 3 mảnh (chỉ cần làm 1 lần, tự lưu vào `calibration.json`).
-4. Khi gặp thế cờ khó, nhấn phím tắt toàn cục **`F8`** để chụp khung hình, nhận diện bằng OpenCV và vẽ gợi ý trực tiếp lên màn hình 3uTools:
-   * **`F8`**: Chụp màn hình 3uTools & Giải ngay (Overlay hiện Bước 1 xanh lá, Bước 2 cam, Bước 3 xanh dương).
-   * **`F9`**: Chuyển chế độ xem Overlay (`Tất cả 3 bước` ↔ `Bước 1` → `Bước 2` → `Bước 3`).
-   * **`F10`**: Ẩn / Hiện nhanh lớp phủ Overlay.
+Ứng dụng hỗ trợ chơi game **Block Blast!** (lưới $8 \times 8$) theo hướng **tối ưu khả năng sinh tồn vô hạn** — tính toán thứ tự đặt cả bộ 3 mảnh ghép mỗi lượt sao cho kích hoạt combo ăn gạch đúng lúc và luôn giữ được không gian trống liên thông an toàn.
 
 ---
 
-## Phase 1: Core Solver (`.txt` Input -> Console Output)
+## Tính năng & Kiến trúc Cốt lõi
 
-```powershell
-# Chạy bằng HeuristicSolver (nhanh < 0.1s)
-py -3.11 solve.py examples/sample_order_matters.txt
+* **Mô hình trạng thái Bitboard 64-bit:** Đóng gói bàn cờ $8 \times 8$ và 3 khối gạch bằng thao tác bit song song (kiểm tra hợp lệ, đặt gạch và xóa đồng thời hàng/cột đầy ở tốc độ cao).
+* **Hai chiến lược giải thuật (`Solver` OOP):**
+  * **`HeuristicSolver`:** Duyệt hoán vị thứ tự đặt 3 mảnh kèm khử trùng trạng thái, đánh giá độ an toàn qua số ô trống, khả năng chứa khối `3x3` / `2x2` / `1x5` / `5x1`, số lỗ kẹt `1x1`, vùng trống liên thông lớn nhất (flood-fill) và độ gọn biên (`< 0.1s`).
+  * **`MCTSSolver`:** Sử dụng Monte Carlo Tree Search (UCB1 + Common Random Numbers) mô phỏng nhiều lượt tương lai ngẫu nhiên để ước lượng xác suất sống sót ở các thế cờ hẹp.
+* **Nhận diện hình ảnh cục bộ (OpenCV):** Tự động tìm lưới $8 \times 8$ và khay 3 mảnh trên màn hình trình chiếu điện thoại, phân loại ô bằng CIE Lab + HSV (không phụ thuộc API ngoài, chạy hoàn toàn offline).
+* **Lớp phủ màn hình trong suốt (PyQt6 Overlay):** Hiển thị gợi ý bước `1 → 2 → 3` bằng màu sắc trực tiếp trên cửa sổ game, xuyên chuột và kích hoạt theo yêu cầu (`F8`) để tiết kiệm tài nguyên.
 
-# Chạy bằng MCTSSolver (mô phỏng nhiều lượt tương lai)
-py -3.11 solve.py examples/sample_combo.txt --solver mcts --simulations 120 --time-limit 1.5
+---
+
+## Lộ trình Các Giai đoạn (Phases)
+
+| Giai đoạn | Mô tả | Trạng thái |
+| :--- | :--- | :--- |
+| **Phase 1** | **Core Solver (`.txt` CLI):** Bộ giải thuật OOP (`Board`, `HeuristicSolver`, `MCTSSolver`) đọc thế cờ từ file `.txt` và xuất lời giải ASCII chi tiết. | Hoàn thành |
+| **Phase 2** | **OpenCV + PyQt6 Screen Overlay (Windows):** Đọc màn hình điện thoại qua **3uTools / trình chiếu**, hiệu chỉnh khung trực quan, phím tắt `F8`/`F9`/`F10` và lưới sửa nhanh 8x8. | Hoàn thành |
+| **Phase 3** | **Ứng dụng Android Độc lập (`android/`):** Port sang Kotlin + `MediaProjection` + `TYPE_APPLICATION_OVERLAY` để chơi trực tiếp trên Android không cần cắm laptop. | Đang lên kế hoạch |
+
+---
+
+## Cấu trúc Thư mục Dự án
+
+```text
+Block_Flex/
+├── src/block_blast/
+│   ├── models.py, parser.py       # Mô hình Bitboard 64-bit & parser file .txt
+│   ├── pieces.py, heuristics.py   # Danh mục mảnh chuẩn & hàm đánh giá sinh tồn
+│   ├── solver.py                  # HeuristicSolver & MCTSSolver
+│   ├── cli.py, formatter.py       # Giao diện dòng lệnh & xuất ASCII (Phase 1)
+│   ├── vision/                    # Chụp màn hình Windows, calibration, OpenCV (Phase 2)
+│   └── app/                       # PyQt6 Overlay, CalibrationDialog & Control Window
+├── examples/                      # Thế cờ .txt mẫu để chạy thử & kiểm thử chéo
+├── tests/                         # Bộ kiểm thử pytest (Core, Vision, PyQt6 GUI)
+├── solve.py                       # Script chạy nhanh Phase 1 (.txt CLI)
+├── run_overlay.py, run_overlay.bat# Script khởi chạy nhanh Phase 2 (Overlay)
+├── PLAN.md                        # Thiết kế kỹ thuật & lộ trình Phase 3 (Android)
+└── cach_chay.md                   # Hướng dẫn chi tiết cách cài đặt & chạy từng Phase
 ```
 
-### Chạy kiểm thử (Unit Tests)
+---
+
+## Bắt đầu Nhanh
+
+* **Xem hướng dẫn chạy chi tiết cho Phase 1 & Phase 2:** [cach_chay.md](cach_chay.md)
+* **Xem kế hoạch kiến trúc & lộ trình mở rộng Android (Phase 3):** [PLAN.md](PLAN.md)
+
 ```powershell
+# Phase 1: Giải nhanh từ file .txt mẫu
+py -3.11 solve.py examples/sample_order_matters.txt
+
+# Phase 2: Mở trợ lý Overlay trên Windows (dùng cho iPhone/3uTools hoặc chia sẻ màn hình)
+py -3.11 run_overlay.py
+
+# Chạy toàn bộ unit tests
 pytest -v
 ```

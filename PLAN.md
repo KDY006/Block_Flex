@@ -1,42 +1,92 @@
-# Kế hoạch Xây dựng Ứng dụng Hỗ trợ Chơi Game Block Blast (Block Blast Solver)
+# Kế hoạch Phát triển Dự án Block Blast Solver (Block_Flex)
 
 ## 1. Mục tiêu & Bài toán
-* **Chuyển đổi bài toán:** Kế thừa tư duy mô hình hóa không gian trạng thái từ dự án giải game Sokoban sang trò chơi giải đố thả khối **Block Blast!** (lưới kích thước $8 \times 8$).
-* **Mục tiêu cốt lõi:** Tối ưu hóa khả năng **sinh tồn vô hạn** thay vì chỉ tối đa hóa điểm số đơn thuần. Đảm bảo người chơi luôn có đủ không gian trống để đặt hết bộ 3 mảnh ghép được cấp mỗi lượt, tránh rơi vào trạng thái "chết" (game over).
-* **Biểu diễn trạng thái (State Representation):** Sử dụng ký hiệu đơn giản hóa tương tự Sokoban:
+* **Chuyển đổi bài toán:** Kế thừa tư duy mô hình hóa không gian trạng thái từ đồ án Sokoban sang trò chơi xếp khối **Block Blast!** (lưới $8 \times 8$).
+* **Mục tiêu cốt lõi:** Tối ưu hóa khả năng **sinh tồn vô hạn** thay vì chỉ ăn điểm ngắn hạn — luôn giữ không gian trống liên thông để đặt hết bộ 3 mảnh mỗi lượt, tránh rơi vào trạng thái Game Over.
+* **Biểu diễn trạng thái:**
   * `.` (dấu chấm): Ô trống.
   * `X`: Ô đã có gạch.
+* **Mô hình Monorepo đa nền tảng:** Giữ nguyên phiên bản Python trên Windows Laptop (CLI `.txt` + chia sẻ màn hình iPhone/Android qua 3uTools) song song với việc mở rộng thêm ứng dụng **Android độc lập** trong thư mục `android/` (không cần cắm laptop khi chơi trên điện thoại Android).
 
-## 2. Lộ trình Phát triển (2 Giai đoạn)
+---
 
-### Phase 1: Core Solver (MVP - Đọc/Ghi qua `.txt`)
-* **Mục tiêu:** Xây dựng nhân giải thuật (Core Engine) chính xác, tốc độ cao để kiểm thử trực tiếp với game Block Blast trên iPhone (hiển thị qua 3uTools).
-* **Định dạng Input (`.txt`):**
-  * Bàn cờ $8 \times 8$ biểu diễn bằng `.` và `X`.
-  * Cách nhau 1 dòng trống, theo sau là 3 khối gạch chờ (mỗi khối là ma trận nhỏ `.` và `X`, cách nhau 1 dòng trống).
-* **Định dạng Output (Console):**
-  * In ra thứ tự đặt 3 mảnh kèm tọa độ `(row, col)` (ví dụ: `Bước 1: Mảnh 2 tại (row, col)`).
-  * Hiển thị số hàng/cột ăn được (clear line) và vẽ lại bàn cờ ASCII sau mỗi bước.
+## 2. Trạng thái Các Giai đoạn Đã Hoàn thành
 
-### Phase 2: Tự động hóa & Giao diện Phủ (OpenCV + PyQt Overlay)
-* **Hình thức hoạt động:** Ứng dụng chạy độc lập bên ngoài dưới dạng cửa sổ phủ trong suốt (**Screen Overlay** sử dụng Python và thư viện PyQt) đè lên cửa sổ 3uTools, không can thiệp vào mã nguồn hay bộ nhớ của game.
-* **Cơ chế kích hoạt theo yêu cầu (On-demand):**
-  * Không chụp màn hình liên tục để tránh lãng phí bộ nhớ và tài nguyên CPU.
-  * Người dùng nhấn phím tắt / nút bấm khi gặp thế cờ khó; ứng dụng chụp một khung hình duy nhất, phân tích và vẽ gợi ý vị trí đặt gạch trực tiếp lên lớp phủ màn hình.
-* **Nhận diện trạng thái bằng OpenCV (Local):**
-  1. Chụp khung hình vùng chơi game trên cửa sổ 3uTools.
-  2. Cắt (crop) lưới bàn cờ $8 \times 8$ thành 64 ô riêng biệt và trích xuất hình dạng 3 khối gạch chờ bên dưới.
-  3. Phân tích màu sắc hoặc mật độ điểm ảnh trên từng ô để ánh xạ thành ma trận ký tự (`.` và `X`).
+### Phase 1: Core Solver (`src/block_blast/` — Đã hoàn thành)
+* **Mô hình OOP & Bitboard 64-bit:** `Board`, `Piece`, `GameState`, `MoveStep`, `TurnPlan` dùng thao tác bit song song (kiểm tra hợp lệ, đặt gạch, xóa đồng thời nhiều hàng/cột đầy).
+* **Đọc/Ghi `.txt` & CLI:** `solve.py` đọc bàn cờ $8 \times 8$ và 1–3 mảnh chờ từ file `.txt`, in hướng dẫn từng bước kèm tọa độ và bàn cờ ASCII sau mỗi bước.
+* **Thuật toán tìm kiếm:**
+  * `HeuristicSolver`: Duyệt hoán vị thứ tự đặt 3 mảnh kết hợp khử trùng trạng thái và hàm đánh giá sinh tồn (ô trống, chỗ `3x3`/`2x2`/`1x5`/`5x1`, lỗ kẹt `1x1`, vùng trống liên thông qua flood-fill, độ gọn biên).
+  * `MCTSSolver`: Mô phỏng nhiều lượt tương lai ngẫu nhiên từ `PieceCatalog` bằng UCB1 + Common Random Numbers để chọn nước đi có xác suất sống sót cao nhất.
 
-## 3. Thuật toán Tìm kiếm & Mô phỏng
-* **Tính chất đặc thù của Block Blast:**
-  * Thứ tự đặt 3 mảnh ghép trong một lượt (ví dụ: `1 -> 3 -> 2` so với `1 -> 2 -> 3`) có tính chất quyết định trong không gian hẹp, vì việc đặt một mảnh có thể làm đầy hàng/cột, kích hoạt cơ chế **ăn gạch (clear line)** và giải phóng không gian cho các mảnh tiếp theo.
-* **Chiến lược triển khai tăng tiến:**
-  1. **Heuristic Solver (Ưu tiên làm trước):** Duyệt toàn bộ hoán vị thứ tự đặt 3 mảnh ($3! = 6$ thứ tự) và các vị trí hợp lệ, kết hợp hàm đánh giá (heuristic) đo lường độ "an toàn" và diện tích trống của bàn cờ (tốc độ < 0.1s, dễ tinh chỉnh trọng số).
-  2. **Monte Carlo Tree Search (MCTS):** Nâng cấp trên cùng interface OOP để mô phỏng ngẫu nhiên nhiều lượt tiếp theo, tính toán xác suất sống sót và ưu tiên các bước đi tạo chuỗi combo giải phóng không gian tối ưu.
+### Phase 2: Trợ lý Chia sẻ Màn hình Laptop (`OpenCV + PyQt6 Overlay` — Đã hoàn thành)
+* **Chụp màn hình theo yêu cầu (On-demand):** Tìm cửa sổ `3uTools` / `AirPlayer` / mirror, hỗ trợ Per-Monitor DPI, chụp 1 khung hình khi nhấn `F8` (ẩn khỏi API chụp màn hình bằng `WDA_EXCLUDEFROMCAPTURE`).
+* **Nhận diện cục bộ bằng OpenCV:** `auto_detect_layout` (tìm lưới $8 \times 8$ bằng ảnh tích phân), phân loại 64 ô theo CIE Lab + HSV và tách 3 mảnh ở khay dưới (hỗ trợ cả giữa lượt chỉ còn 1–2 mảnh).
+* **Giao diện Overlay & Bảng điều khiển:** `OverlayWindow` trong suốt xuyên chuột (`F8` Giải, `F9` Chuyển xem từng bước, `F10` Ẩn/Hiện), hộp thoại hiệu chỉnh trực quan `calibration.json` và lưới mini 8x8 bấm để sửa tay khi có hiệu ứng bay che ô.
 
-## 4. Thiết kế Hướng đối tượng (OOP) & Lộ trình GitHub
-* **Cấu trúc OOP:** Tổ chức mã nguồn theo mô hình hướng đối tượng tương tự đồ án Sokoban:
-  * Lớp `Board` / `State`: Đóng gói trạng thái lưới $8 \times 8$, danh sách 3 khối gạch hiện có, các phương thức kiểm tra hợp lệ, cập nhật trạng thái khi đặt gạch và xóa hàng/cột đầy.
-  * Lớp `Solver`: Tách biệt các chiến lược giải (`HeuristicSolver`, `MCTSSolver`) dùng chung một interface.
-* **Chiến lược phát triển trên GitHub:** Xây dựng theo lộ trình tăng tiến từ Phase 1 (Core Solver + Heuristic -> MCTS) đến Phase 2 (OpenCV + PyQt Overlay) để thể hiện rõ quá trình nghiên cứu và cải tiến kỹ thuật.
+---
+
+## 3. Phase 3: Phát triển Ứng dụng Android Độc lập (`android/`)
+
+### 3.1. Nguyên tắc Tổ chức Mã nguồn (Không ảnh hưởng bản cũ)
+* Toàn bộ mã nguồn Python hiện tại (`src/`, `tests/`, `examples/`, `run_overlay.bat`, `solve.py`) **giữ nguyên hoàn toàn**, tiếp tục dùng cho iPhone + 3uTools hoặc Android mirror trên laptop.
+* Thư mục mới **`android/`** là một dự án Android Studio / Gradle độc lập dùng chung tư duy kiến trúc, quy tắc heuristic và bộ thế cờ kiểm thử `examples/*.txt`.
+
+```text
+Block_Flex/
+├── src/                  # Core Solver + OpenCV + PyQt6 Overlay (Windows/3uTools)
+├── tests/                # Unit tests Python
+├── examples/             # Thế cờ mẫu .txt (dùng đối chiếu chéo cho cả Python & Kotlin)
+├── run_overlay.bat       # Khởi chạy bản chia sẻ màn hình trên laptop
+├── solve.py              # CLI Phase 1
+├── PLAN.md
+└── android/              # [Phase 3] Dự án Kotlin Android độc lập
+    ├── core/             # Module thuần Kotlin/JVM (Bitboard, Heuristic, MCTS + Unit Tests)
+    └── app/              # Android App (MediaProjection, Vision, Calibration, Overlay Service)
+```
+
+### 3.2. Lựa chọn Công nghệ & Điểm Lưu ý Kỹ thuật trên Android
+* **Ngôn ngữ:** **Kotlin** + **Coroutines** (`Dispatchers.Default` cho nhận diện & tìm kiếm để không block UI thread).
+* **Lưu ý Bitboard 64-bit trên JVM/Kotlin:**
+  * Kiểu `Long` trong Kotlin là số nguyên 64-bit **có dấu** (signed). Mọi phép dịch phải (như xóa hàng/cột, flood-fill, đếm `fit_3x3` / `isolated_holes`) bắt buộc phải dùng **`ushr`** (dịch bit không dấu) hoặc kiểu **`ULong`** để tránh lỗi mở rộng bit dấu khi ô `(7, 7)` (bit 63) có gạch.
+* **SDK mục tiêu:** `minSdk = 26` (Android 8.0, hỗ trợ chuẩn `TYPE_APPLICATION_OVERLAY` và Notification Channel) — `targetSdk = 34/35` (Android 14/15).
+* **Quyền hệ thống bắt buộc:**
+  1. `SYSTEM_ALERT_WINDOW` ("Hiển thị trên các ứng dụng khác"): Vẽ nút nổi điều khiển và lớp phủ gợi ý đè lên Block Blast.
+  2. `MediaProjection` + `FOREGROUND_SERVICE_MEDIA_PROJECTION` (`foregroundServiceType="mediaProjection"` bắt buộc trên Android 14+): Chụp 1 khung hình màn hình theo yêu cầu.
+  3. `POST_NOTIFICATIONS` (Android 13+): Hiển thị thông báo trạng thái của Foreground Service khi trợ lý đang bật.
+* **Xử lý Lệch Tọa độ Tai thỏ / Thanh Trạng thái (Display Cutout & Insets):**
+  * `MediaProjection` chụp toàn bộ màn hình vật lý (tính từ góc `(0, 0)` bao gồm cả vùng status bar / tai thỏ).
+  * Cửa sổ Overlay bắt buộc phải cấu hình `FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS` và `layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` để hệ tọa độ vẽ trùng khớp 1:1 với ảnh chụp.
+* **Tránh tự chụp đè lên Overlay cũ:**
+  * Android không có API đồng nhất kiểu `WDA_EXCLUDEFROMCAPTURE` như Windows cho `MediaProjection`.
+  * Quy trình chụp an toàn: Tạm ẩn `HintOverlayView` (`View.INVISIBLE`) -> chờ ~50ms (qua 1–2 nhịp VSync) -> lấy 1 frame sạch từ `ImageReader` -> khôi phục lại Overlay -> phân tích và vẽ lời giải mới.
+* **Xử lý ảnh (Computer Vision):**
+  * **Hướng ưu tiên:** Viết thuần Kotlin trên `Bitmap` / `IntArray` (chuyển CIE Lab + HSV cục bộ, ảnh tích phân cho auto-detect, Connected Components + Morphological Close `3x3` cho tách 3 mảnh). Vì chỉ xử lý 64 vùng mẫu nhỏ và 3 ô khay kích thước nhỏ, tốc độ thực thi vẫn đạt ~20–40ms mà giữ file APK gọn nhẹ (< 5 MB), không cần đóng gói thư viện `.so` nặng của OpenCV NDK. *(Giữ giao diện trừu tượng `BoardVisionDetector` để có thể thay bằng OpenCV Android SDK nếu cần sau này).*
+
+### 3.3. Kiến trúc Ứng dụng Android & Trải nghiệm Người dùng
+1. **`MainActivity` (Màn hình thiết lập & cấp quyền):**
+   * Checklist kiểm tra & xin từng quyền (`Overlay`, `Screen Capture`, `Notification`) rõ ràng cho người dùng.
+   * Chọn thuật toán mặc định (`Heuristic` siêu nhanh hoặc `MCTS` cho thế cờ hẹp).
+   * Nút **"Bật Trợ lý nổi (Start Overlay)"** khởi chạy `OverlayForegroundService` và thu gọn app để người dùng mở game Block Blast.
+2. **Hộp thoại Hiệu chỉnh Khung (`CalibrationActivity` / `CalibrationOverlay`):**
+   * Chụp 1 màn hình mẫu khi đang mở Block Blast, chạy `AutoDetectLayout` (port từ Python) rồi cho người dùng kéo/chỉnh khung $8 \times 8$ và khay 3 mảnh trực tiếp bằng ngón tay.
+   * Lưu cấu hình vào JSON nội bộ (`calibration_android.json`) theo chuẩn tương thích với bản laptop.
+3. **`OverlayForegroundService` (Chạy nền tiết kiệm pin, kích hoạt On-demand):**
+   * **Nút Nổi (Floating Bubble):** Kéo thả dọc cạnh màn hình (tự hút về mép trái/phải để không che bàn cờ).
+     * Chạm 1 lần: **Chụp & Giải ngay** (tương đương `F8` trên laptop).
+     * Nút phụ nhỏ cạnh bong bóng (hoặc bấm giữ / thanh công cụ thu gọn): **Chuyển xem từng bước (`All -> 1 -> 2 -> 3`)**, **Ẩn/Hiện gợi ý**, **Mở lưới sửa nhanh 8x8**, **Tắt dịch vụ**.
+   * **Lớp Phủ Gợi Ý (`HintOverlayView`):**
+     * Gắn cờ `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE` để **xuyên cảm ứng hoàn toàn** — người chơi vuốt thả gạch trực tiếp qua lớp phủ như bình thường.
+     * Vẽ khung màu theo bước (`Bước 1` Xanh lá, `Bước 2` Vàng cam, `Bước 3` Xanh dương), đánh số `1 / 2 / 3` trên bàn cờ và làm nổi bật mảnh tương ứng ở khay bên dưới.
+
+### 3.4. Lộ trình Triển khai Chi tiết Cho Phase 3 (Android)
+* **Bước 3.1 — Module `:core` (Kotlin thuần + JUnit Tests):**
+  * Port `models`, `pieces`, `heuristics`, `solver` (`HeuristicSolver`, `MCTSSolver`) sang Kotlin dùng `ULong` / `ushr`.
+  * Viết bộ test JUnit đối chiếu kết quả bitboard, chỉ số heuristic và lời giải trên các thế cờ mẫu `examples/*.txt` khớp 100% với bản Python.
+* **Bước 3.2 — Module nhận diện hình ảnh (`vision`):**
+  * Port `CalibrationProfile`, `auto_detect_layout`, phân loại 64 ô CIE Lab/HSV và bộ tách 3 mảnh khay dưới sang Kotlin.
+  * Kiểm thử tự động trên tập ảnh chụp màn hình Android (đa dạng độ phân giải, có tai thỏ, khay trống 1–2 ô giữa lượt).
+* **Bước 3.3 — `MediaProjection` + `OverlayForegroundService` + UI:**
+  * Triển khai `MainActivity`, cơ chế ẩn-chụp-hiện `ImageReader`, `FloatingBubbleView`, `HintOverlayView` xuyên cảm ứng và màn hình hiệu chỉnh bằng thao tác chạm.
+* **Bước 3.4 — Kiểm thử thực tế trên thiết bị Android:**
+  * Test trên máy Android thật (hoặc Android Emulator), tinh chỉnh độ trễ ẩn-chụp, xử lý vòng đời Android 14+ khi token `MediaProjection` hết hạn hoặc xoay màn hình, và đóng gói file `.apk` cài đặt.
