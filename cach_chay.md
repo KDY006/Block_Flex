@@ -135,7 +135,7 @@ py -3.11 solve.py examples/sample_order_matters.txt --zero-based --strict-three
 | `--seed` | `None` | Khóa seed ngẫu nhiên cho MCTS để tái lập cùng một kết quả. |
 
 ### 2.4. Cách đọc kết quả xuất ra
-* **Phần tổng quan:** Tên thuật toán, thời gian xử lý (`ms`), hệ tọa độ (`1-based` là hàng `1..8`, cột `1..8`), số mảnh đặt được và tổng số đường ăn. Nếu thấy `CẢNH BÁO GAME OVER`, chương trình sẽ gợi ý chuỗi đặt được nhiều mảnh nhất có thể.
+* **Phần tổng quan:** Tên thuật toán, thời gian xử lý (`ms`), hệ tọa độ (`1-based` là hàng `1..8`, cột `1..8`), số mảnh đặt được và tổng số đường ăn. Khi không thể đặt hết khay, chương trình báo **Không có lời giải cho lượt hiện tại** và ghi số mảnh đặt được tối đa.
 * **Các bước (`Bước 1`, `Bước 2`, `Bước 3`):**
   * Tọa độ `(row, col)` là **góc trên-bên trái của khung chữ nhật bao mảnh** (kể cả khi ô góc đó là `.` ở khối chữ `L`, `T`, `S/Z`).
   * Ký hiệu `@` trên bàn cờ đánh dấu vị trí đặt các ô của mảnh mới. Nếu bước đó kích hoạt ăn hàng/cột, chương trình in thêm bàn cờ sau khi xóa gạch để đối chiếu bước tiếp theo.
@@ -171,7 +171,8 @@ Hệ thống hỗ trợ phím tắt toàn cục trên Windows ngay cả khi bạ
   * **Bước 1:** Màu **Xanh Lá** (`1`).
   * **Bước 2:** Màu **Vàng Cam** (`2`).
   * **Bước 3:** Màu **Xanh Dương** (`3`).
-* **`F9` (Chuyển Bước):** Đổi qua lại giữa **Hiện tất cả 3 bước** và **Chỉ hiện từng bước (Bước 1 → Bước 2 → Bước 3)** — rất hữu ích khi Bước 2 hoặc 3 đặt đè vào vùng vừa ăn gạch ở Bước 1.
+  * Nếu đã đặt một hoặc hai mảnh, đợi hiệu ứng trên bàn cờ kết thúc rồi nhấn `F8`. Gợi ý mới dùng đúng những ô khay còn mảnh và đánh số lại từ bước 1. Nếu không thể đặt hết khay, lớp phủ hiện **Không có lời giải cho lượt này**.
+* **`F9` (Chuyển Bước):** Đổi giữa hiển thị tất cả các bước còn lại và xem từng bước. Dùng khi một bước sau cần đặt vào vùng vừa xóa gạch.
 * **`F10` (Ẩn / Hiện Overlay):** Bật hoặc tắt nhanh lớp phủ gợi ý trên màn hình.
 
 Các tiện ích đi kèm trên cửa sổ điều khiển:

@@ -95,6 +95,7 @@ def _search_turn_candidates(
     Uses layer-by-layer expansion with exact `(board_mask, used_mask)` transposition
     deduplication. When `beam_width` is set and an intermediate layer exceeds it,
     only the top `beam_width` intermediate states (by fast heuristic) are expanded.
+    If that pruned search finds no full plan, verify feasibility without pruning.
 
     Returns:
         (complete_candidates_sorted_desc, best_partial_candidate_if_incomplete)
@@ -118,6 +119,7 @@ def _search_turn_candidates(
 
     best_partial: _CandidatePath | None = None
     eval_fast = evaluator.evaluate_mask_fast
+    pruned = False
 
     for depth in range(n_pieces):
         next_layer: dict[tuple[int, int], tuple[int, tuple[tuple[int, int, int], ...]]] = {}
@@ -152,6 +154,8 @@ def _search_turn_candidates(
                         )
 
         if not next_layer:
+            if pruned:
+                return _search_turn_candidates(board_mask, pieces, evaluator, beam_width=None)
             # Forced Game Over before placing all pieces; pick best partial from current_layer
             for (cur_mask, _), (cur_lines, actions) in current_layer.items():
                 score = evaluator.evaluate_mask(cur_mask, lines_cleared=cur_lines)
@@ -170,6 +174,7 @@ def _search_turn_candidates(
             return [], best_partial
 
         if not is_final_step and beam_width is not None and len(next_layer) > beam_width:
+            pruned = True
             scored_items = sorted(
                 next_layer.items(),
                 key=lambda item: eval_fast(item[0][0], lines_cleared=item[1][0]),

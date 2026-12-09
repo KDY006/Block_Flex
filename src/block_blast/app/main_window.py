@@ -361,9 +361,9 @@ class MainControlWindow(QMainWindow):
         if hwnd is None:
             raise RuntimeError("Không có cửa sổ nào được chọn. Hãy mở 3uTools trước rồi bấm Làm mới.")
 
-        # Hide overlay briefly if capture exclusion isn't active on this Windows build
+        # Capture the mirror without the previous suggestion or status banner.
         was_visible = self._overlay.isVisible()
-        if was_visible and not self._overlay._capture_excluded:
+        if was_visible:
             self._overlay.hide()
             QApplication.processEvents()
             time.sleep(0.05)
@@ -371,7 +371,7 @@ class MainControlWindow(QMainWindow):
         try:
             img, rect = capture_window(int(hwnd))
         finally:
-            if was_visible and not self._overlay._capture_excluded and self._overlay_visible:
+            if was_visible and self._overlay_visible:
                 self._overlay.show()
 
         win_title = self.combo_windows.currentText()
@@ -497,7 +497,7 @@ class MainControlWindow(QMainWindow):
             return
         state = self._last_detection.to_game_state()
         if state is None:
-            QMessageBox.warning(self, "Thiếu mảnh gạch", "Chưa nhận diện được mảnh gạch nào để xuất.")
+            QMessageBox.warning(self, "Thiếu mảnh gạch", "Chưa nhận diện đủ dữ liệu khay mảnh để xuất.")
             return
 
         path_str, _ = QFileDialog.getSaveFileName(
@@ -518,6 +518,10 @@ class MainControlWindow(QMainWindow):
         if self._is_solving:
             return
         self._is_solving = True
+        self._last_plan = None
+        self._last_detection = None
+        self._overlay.clear_hints()
+        self.txt_output.clear()
         try:
             try:
                 img, win_rect, win_title = self._capture_selected_window()
@@ -623,11 +627,18 @@ class MainControlWindow(QMainWindow):
     def _solve_from_detection(self, detection: VisionDetectionResult) -> None:
         state = detection.to_game_state()
         if state is None:
+            self._last_plan = None
             self._overlay.clear_hints()
-            self.lbl_status.setText("Không nhận diện được mảnh gạch nào trong khay dưới.")
+            self._overlay.hide()
+            if detection.unreadable_slots:
+                slots = ", ".join(str(index + 1) for index in detection.unreadable_slots)
+                status = f"Chưa đọc được hình dạng mảnh ở ô khay {slots}."
+            else:
+                status = "Không nhận diện được mảnh gạch nào trong khay."
+            self.lbl_status.setText(status)
             self.txt_output.setPlainText(
-                "Không tìm thấy mảnh nào trong 3 ô khay.\n"
-                "Nếu khay có gạch mà bị bỏ sót, hãy mở Hiệu chỉnh khung và giảm Ngưỡng màu Khay mảnh."
+                f"{status}\n"
+                "Đợi hiệu ứng kết thúc rồi bấm F8. Nếu vẫn thiếu mảnh, kiểm tra khung và ngưỡng màu khay."
             )
             return
 
@@ -648,24 +659,29 @@ class MainControlWindow(QMainWindow):
         # Render concise summary in control window
         lines: list[str] = []
         if plan.is_complete:
+            status = (
+                "Đã cập nhật gợi ý lên Overlay! (F9: xem từng bước, F10: ẩn/hiện)"
+                if self._last_container_rect is not None
+                else "Đã giải xong ảnh test (chỉ hiển thị trong bảng kết quả)."
+            )
             lines.append(
                 f"✓ ĐẶT HẾT {len(plan.steps)}/{len(plan.pieces)} MẢNH | "
                 f"Ăn {plan.total_lines_cleared} đường | {plan.elapsed_ms:.1f} ms"
             )
+            for step in plan.steps:
+                clear_info = (
+                    f" (ăn {step.placement.lines_cleared} đường)"
+                    if step.placement.lines_cleared > 0
+                    else ""
+                )
+                lines.append(
+                    f"  Bước {step.step_number}: {step.piece.name or f'Mảnh {step.piece_index + 1}'} "
+                    f"-> (hàng {step.row + 1}, cột {step.col + 1}){clear_info}"
+                )
         else:
+            status = "Không có lời giải cho lượt hiện tại."
             lines.append(
-                f"⚠ GAME OVER: Đặt tối đa {len(plan.steps)}/{len(plan.pieces)} mảnh"
-            )
-
-        for step in plan.steps:
-            clear_info = (
-                f" (ăn {step.placement.lines_cleared} đường)"
-                if step.placement.lines_cleared > 0
-                else ""
-            )
-            lines.append(
-                f"  Bước {step.step_number}: {step.piece.name or f'Mảnh {step.piece_index + 1}'} "
-                f"-> (hàng {step.row + 1}, cột {step.col + 1}){clear_info}"
+                f"{status} Chỉ đặt được tối đa {len(plan.steps)}/{len(plan.pieces)} mảnh."
             )
 
         lines.append("")
@@ -680,14 +696,12 @@ class MainControlWindow(QMainWindow):
                 )
 
         self.txt_output.setPlainText("\n".join(lines))
-        self.lbl_status.setText(
-            "Đã cập nhật gợi ý lên Overlay! (F9: xem từng bước, F10: ẩn/hiện)"
-            if self._last_container_rect is not None
-            else "Đã giải xong ảnh test (chỉ hiển thị trong bảng kết quả)."
-        )
+        self.lbl_status.setText(status)
 
     def on_cycle_step(self) -> None:
-        if not self._overlay.isVisible() and self._last_plan is not None:
+        if self._last_plan is None or not self._last_plan.is_complete or self._last_container_rect is None:
+            return
+        if not self._overlay.isVisible():
             self._overlay_visible = True
             self._overlay.show()
         step_idx = self._overlay.cycle_step_filter()
@@ -697,19 +711,18 @@ class MainControlWindow(QMainWindow):
             self.lbl_status.setText(f"Overlay: Chỉ hiện Bước {step_idx + 1}.")
 
     def on_toggle_overlay(self) -> None:
+        if self._last_container_rect is None or self._last_detection is None or self._last_plan is None:
+            return
         if self._overlay.isVisible():
             self._overlay.hide()
             self._overlay_visible = False
-            self.lbl_status.setText("Overlay: Đã ẩn (nhấn F10 để hiện lại).")
+            if self._last_plan.is_complete:
+                self.lbl_status.setText("Overlay: Đã ẩn (nhấn F10 để hiện lại).")
         else:
             self._overlay_visible = True
-            if self._last_container_rect is not None and self._last_detection is not None and self._last_plan is not None:
-                self._overlay.set_solution(
-                    self._last_container_rect, self._last_detection, self._last_plan
-                )
-            else:
-                self._overlay.show()
-            self.lbl_status.setText("Overlay: Đang hiển thị.")
+            self._overlay.set_solution(self._last_container_rect, self._last_detection, self._last_plan)
+            if self._last_plan.is_complete:
+                self.lbl_status.setText("Overlay: Đang hiển thị.")
 
 
 def run_app(calibration_path: str | Path = DEFAULT_CALIBRATION_PATH) -> int:

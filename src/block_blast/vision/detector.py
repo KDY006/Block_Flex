@@ -53,9 +53,18 @@ class VisionDetectionResult:
     def pieces(self) -> tuple[Piece, ...]:
         return tuple(s.piece for s in self.slot_results if s.piece is not None)
 
+    @property
+    def unreadable_slots(self) -> tuple[int, ...]:
+        """Indices of slots with visible foreground but no decoded shape."""
+        return tuple(
+            s.slot_index
+            for s in self.slot_results
+            if s.piece is None and s.bbox_in_slot is not None
+        )
+
     def to_game_state(self) -> GameState | None:
         pieces = self.pieces
-        if not pieces:
+        if not pieces or self.unreadable_slots:
             return None
         return GameState(board=self.board_result.board, pieces=pieces)
 

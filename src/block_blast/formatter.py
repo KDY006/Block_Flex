@@ -43,8 +43,8 @@ def format_plan(plan: TurnPlan, one_based: bool = True) -> str:
         )
     else:
         lines.append(
-            f"CẢNH BÁO GAME OVER: Chỉ đặt được tối đa {len(plan.steps)}/{len(plan.pieces)} mảnh | "
-            f"Số đường ăn: {plan.total_lines_cleared}"
+            f"Không có lời giải cho lượt hiện tại. "
+            f"Chỉ đặt được tối đa {len(plan.steps)}/{len(plan.pieces)} mảnh."
         )
 
     if plan.metadata:
@@ -66,8 +66,7 @@ def format_plan(plan: TurnPlan, one_based: bool = True) -> str:
     lines.extend(_format_pieces_row(plan.pieces))
     lines.append("")
 
-    if not plan.steps:
-        lines.append("Không có nước đi hợp lệ nào trên bàn cờ hiện tại.")
+    if not plan.is_complete:
         lines.append(plan.initial_board.to_ascii(with_axes=True, one_based=one_based))
         return "\n".join(lines)
 

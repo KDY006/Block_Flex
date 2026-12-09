@@ -113,7 +113,7 @@ class OverlayWindow(QWidget):
 
     def cycle_step_filter(self) -> int | None:
         """Cycle between showing all steps (`None`) and individual steps `0, 1, ...`."""
-        if self._plan is None or not self._plan.steps:
+        if self._plan is None or not self._plan.is_complete or not self._plan.steps:
             self._active_step_filter = None
             return None
 
@@ -167,12 +167,9 @@ class OverlayWindow(QWidget):
         non_empty_slots = [s for s in self._detection.slot_results if s.piece is not None]
 
         # Determine which steps to display
-        steps_to_draw = (
-            [self._plan.steps[self._active_step_filter]]
-            if self._active_step_filter is not None
-            and self._active_step_filter < len(self._plan.steps)
-            else list(self._plan.steps)
-        )
+        steps_to_draw = self._plan.steps if self._plan.is_complete else ()
+        if self._active_step_filter is not None:
+            steps_to_draw = steps_to_draw[self._active_step_filter : self._active_step_filter + 1]
 
         # Draw in reverse order when showing all steps so Step 1 sits crispest on top
         draw_sequence = list(reversed(steps_to_draw))
@@ -268,16 +265,16 @@ class OverlayWindow(QWidget):
                 painter.drawText(pill_rect, Qt.AlignmentFlag.AlignCenter, f"Bước {step.step_number}")
 
         # 4. Status Banner directly above the 8x8 board
-        if self._active_step_filter is not None:
+        if not self._plan.is_complete:
+            mode_text = "Không có lời giải cho lượt này"
+        elif self._active_step_filter is not None:
             mode_text = f"Đang xem: Bước {self._active_step_filter + 1}/{len(self._plan.steps)} (F9 chuyển)"
-        elif self._plan.is_complete:
-            order_str = "→".join(str(s.piece_index + 1) for s in self._plan.steps)
+        else:
+            order_str = "→".join(str(non_empty_slots[s.piece_index].slot_index + 1) for s in self._plan.steps)
             mode_text = (
                 f"✓ {len(self._plan.steps)} mảnh ({order_str}) | "
                 f"Ăn {self._plan.total_lines_cleared} đường | {self._plan.elapsed_ms:.0f}ms"
             )
-        else:
-            mode_text = f"⚠ GAME OVER: Đặt tối đa {len(self._plan.steps)}/{len(self._plan.pieces)} mảnh"
 
         banner_h = 24.0
         banner_rect = QRectF(

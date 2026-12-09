@@ -363,7 +363,8 @@ class CalibrationDialog(QDialog):
         ]
         for slot in result.slot_results:
             if slot.piece is None:
-                lines.append(f"Slot {slot.slot_index + 1}: (Trống)")
+                label = "Chưa đọc được hình dạng" if slot.bbox_in_slot is not None else "Trống"
+                lines.append(f"Slot {slot.slot_index + 1}: ({label})")
             else:
                 lines.append(
                     f"Slot {slot.slot_index + 1} ({slot.piece.height}x{slot.piece.width}, "

@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from block_blast.cli import main as cli_main
+from block_blast.formatter import format_plan
+from block_blast.heuristics import HeuristicEvaluator
 from block_blast.models import Board, GameState, Piece
 from block_blast.parser import parse_file
 from block_blast.solver import HeuristicSolver, MCTSSolver
@@ -71,6 +73,26 @@ def test_forced_game_over_returns_best_partial_plan() -> None:
     assert not plan.is_complete
     assert len(plan.steps) == 1
     assert plan.steps[0].piece_index == 1
+    assert "Không có lời giải" in format_plan(plan)
+    assert "Bước 1:" not in format_plan(plan)
+
+
+def test_pruned_search_retries_before_reporting_no_solution() -> None:
+    class PreferFewerClears(HeuristicEvaluator):
+        def evaluate_mask_fast(self, mask: int, lines_cleared: int = 0) -> float:
+            return -lines_cleared
+
+    sample = parse_file(EXAMPLES_DIR / "sample_order_matters.txt")
+    state = GameState(sample.board, sample.pieces[:2])
+    evaluator = PreferFewerClears()
+    for solver in (
+        HeuristicSolver(evaluator=evaluator, beam_width=1),
+        MCTSSolver(evaluator=evaluator, heuristic_beam_width=1, num_simulations=12, seed=42),
+    ):
+        plan = solver.solve(state)
+        assert plan.is_complete
+        assert plan.steps[0].piece_index == 1
+        assert plan.steps[0].placement.cleared_rows == (1, 2, 3)
 
 
 def test_mcts_solver_reproducible_and_completes_order_matters() -> None:
