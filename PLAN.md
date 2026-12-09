@@ -6,11 +6,11 @@
 * **Biểu diễn trạng thái:**
   * `.` (dấu chấm): Ô trống.
   * `X`: Ô đã có gạch.
-* **Mô hình Monorepo đa nền tảng:** Giữ nguyên phiên bản Python trên Windows Laptop (CLI `.txt` + chia sẻ màn hình iPhone/Android qua 3uTools) song song với việc mở rộng thêm ứng dụng **Android độc lập** trong thư mục `android/` (không cần cắm laptop khi chơi trên điện thoại Android).
+* **Mô hình Monorepo đa nền tảng:** Giữ nguyên phiên bản Python trên Windows Laptop (CLI `.txt` + chia sẻ màn hình iPhone/Android qua 3uTools) song song với ứng dụng **Android độc lập** trong thư mục `android/` (không cần cắm laptop khi chơi trên điện thoại Android).
 
 ---
 
-## 2. Trạng thái Các Giai đoạn Đã Hoàn thành
+## 2. Phase 1 và Phase 2 đã hoàn thành
 
 ### Phase 1: Core Solver (`src/block_blast/` — Đã hoàn thành)
 * **Mô hình OOP & Bitboard 64-bit:** `Board`, `Piece`, `GameState`, `MoveStep`, `TurnPlan` dùng thao tác bit song song (kiểm tra hợp lệ, đặt gạch, xóa đồng thời nhiều hàng/cột đầy).
@@ -26,67 +26,44 @@
 
 ---
 
-## 3. Phase 3: Phát triển Ứng dụng Android Độc lập (`android/`)
+## 3. Phase 3: Ứng dụng Android độc lập (`android/`) — Đã hoàn thành
 
-### 3.1. Nguyên tắc Tổ chức Mã nguồn (Không ảnh hưởng bản cũ)
-* Toàn bộ mã nguồn Python hiện tại (`src/`, `tests/`, `examples/`, `run_overlay.bat`, `solve.py`) **giữ nguyên hoàn toàn**, tiếp tục dùng cho iPhone + 3uTools hoặc Android mirror trên laptop.
-* Thư mục mới **`android/`** là một dự án Android Studio / Gradle độc lập dùng chung tư duy kiến trúc, quy tắc heuristic và bộ thế cờ kiểm thử `examples/*.txt`.
+Mở [hướng dẫn cài và chạy trên điện thoại Android thật](cach_chay.md#phase-3-cài-và-chạy-trên-điện-thoại-android-thật) để build hoặc cài APK, cấp quyền và giải lượt đầu tiên.
+
+### 3.1. Tổ chức mã nguồn
 
 ```text
 Block_Flex/
 ├── src/                  # Core Solver + OpenCV + PyQt6 Overlay (Windows/3uTools)
 ├── tests/                # Unit tests Python
-├── examples/             # Thế cờ mẫu .txt (dùng đối chiếu chéo cho cả Python & Kotlin)
+├── examples/             # Thế cờ mẫu dùng chung để đối chiếu Python và Kotlin
 ├── run_overlay.bat       # Khởi chạy bản chia sẻ màn hình trên laptop
 ├── solve.py              # CLI Phase 1
-├── PLAN.md
-└── android/              # [Phase 3] Dự án Kotlin Android độc lập
-    ├── core/             # Module thuần Kotlin/JVM (Bitboard, Heuristic, MCTS + Unit Tests)
-    └── app/              # Android App (MediaProjection, Vision, Calibration, Overlay Service)
+└── android/              # Dự án Android Studio độc lập, dùng Gradle Wrapper
+    ├── core/             # Kotlin/JVM: Bitboard, Heuristic, MCTS và JUnit
+    └── app/              # Android: MediaProjection, vision, hiệu chỉnh và lớp phủ
 ```
 
-### 3.2. Lựa chọn Công nghệ & Điểm Lưu ý Kỹ thuật trên Android
-* **Ngôn ngữ:** **Kotlin** + **Coroutines** (`Dispatchers.Default` cho nhận diện & tìm kiếm để không block UI thread).
-* **Lưu ý Bitboard 64-bit trên JVM/Kotlin:**
-  * Kiểu `Long` trong Kotlin là số nguyên 64-bit **có dấu** (signed). Mọi phép dịch phải (như xóa hàng/cột, flood-fill, đếm `fit_3x3` / `isolated_holes`) bắt buộc phải dùng **`ushr`** (dịch bit không dấu) hoặc kiểu **`ULong`** để tránh lỗi mở rộng bit dấu khi ô `(7, 7)` (bit 63) có gạch.
-* **SDK mục tiêu:** `minSdk = 26` (Android 8.0, hỗ trợ chuẩn `TYPE_APPLICATION_OVERLAY` và Notification Channel) — `targetSdk = 34/35` (Android 14/15).
-* **Quyền hệ thống bắt buộc:**
-  1. `SYSTEM_ALERT_WINDOW` ("Hiển thị trên các ứng dụng khác"): Vẽ nút nổi điều khiển và lớp phủ gợi ý đè lên Block Blast.
-  2. `MediaProjection` + `FOREGROUND_SERVICE_MEDIA_PROJECTION` (`foregroundServiceType="mediaProjection"` bắt buộc trên Android 14+): Chụp 1 khung hình màn hình theo yêu cầu.
-  3. `POST_NOTIFICATIONS` (Android 13+): Hiển thị thông báo trạng thái của Foreground Service khi trợ lý đang bật.
-* **Xử lý Lệch Tọa độ Tai thỏ / Thanh Trạng thái (Display Cutout & Insets):**
-  * `MediaProjection` chụp toàn bộ màn hình vật lý (tính từ góc `(0, 0)` bao gồm cả vùng status bar / tai thỏ).
-  * Cửa sổ Overlay bắt buộc phải cấu hình `FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS` và `layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` để hệ tọa độ vẽ trùng khớp 1:1 với ảnh chụp.
-* **Tránh tự chụp đè lên Overlay cũ:**
-  * Android không có API đồng nhất kiểu `WDA_EXCLUDEFROMCAPTURE` như Windows cho `MediaProjection`.
-  * Quy trình chụp an toàn: Tạm ẩn `HintOverlayView` (`View.INVISIBLE`) -> chờ ~50ms (qua 1–2 nhịp VSync) -> lấy 1 frame sạch từ `ImageReader` -> khôi phục lại Overlay -> phân tích và vẽ lời giải mới.
-* **Xử lý ảnh (Computer Vision):**
-  * **Hướng ưu tiên:** Viết thuần Kotlin trên `Bitmap` / `IntArray` (chuyển CIE Lab + HSV cục bộ, ảnh tích phân cho auto-detect, Connected Components + Morphological Close `3x3` cho tách 3 mảnh). Vì chỉ xử lý 64 vùng mẫu nhỏ và 3 ô khay kích thước nhỏ, tốc độ thực thi vẫn đạt ~20–40ms mà giữ file APK gọn nhẹ (< 5 MB), không cần đóng gói thư viện `.so` nặng của OpenCV NDK. *(Giữ giao diện trừu tượng `BoardVisionDetector` để có thể thay bằng OpenCV Android SDK nếu cần sau này).*
+Module `:core` dùng `Long` cho bitboard 64-bit và `ushr` cho các phép dịch phải để xử lý đúng ô `(7, 7)` ở bit 63. Hai bộ giải Kotlin dùng cùng bộ mảnh, chỉ số heuristic và các thế cờ mẫu với phiên bản Python. Nhận diện và giải chạy trên `Dispatchers.Default`.
 
-### 3.3. Kiến trúc Ứng dụng Android & Trải nghiệm Người dùng
-1. **`MainActivity` (Màn hình thiết lập & cấp quyền):**
-   * Checklist kiểm tra & xin từng quyền (`Overlay`, `Screen Capture`, `Notification`) rõ ràng cho người dùng.
-   * Chọn thuật toán mặc định (`Heuristic` siêu nhanh hoặc `MCTS` cho thế cờ hẹp).
-   * Nút **"Bật Trợ lý nổi (Start Overlay)"** khởi chạy `OverlayForegroundService` và thu gọn app để người dùng mở game Block Blast.
-2. **Hộp thoại Hiệu chỉnh Khung (`CalibrationActivity` / `CalibrationOverlay`):**
-   * Chụp 1 màn hình mẫu khi đang mở Block Blast, chạy `AutoDetectLayout` (port từ Python) rồi cho người dùng kéo/chỉnh khung $8 \times 8$ và khay 3 mảnh trực tiếp bằng ngón tay.
-   * Lưu cấu hình vào JSON nội bộ (`calibration_android.json`) theo chuẩn tương thích với bản laptop.
-3. **`OverlayForegroundService` (Chạy nền tiết kiệm pin, kích hoạt On-demand):**
-   * **Nút Nổi (Floating Bubble):** Kéo thả dọc cạnh màn hình (tự hút về mép trái/phải để không che bàn cờ).
-     * Chạm 1 lần: **Chụp & Giải ngay** (tương đương `F8` trên laptop).
-     * Nút phụ nhỏ cạnh bong bóng (hoặc bấm giữ / thanh công cụ thu gọn): **Chuyển xem từng bước (`All -> 1 -> 2 -> 3`)**, **Ẩn/Hiện gợi ý**, **Mở lưới sửa nhanh 8x8**, **Tắt dịch vụ**.
-   * **Lớp Phủ Gợi Ý (`HintOverlayView`):**
-     * Gắn cờ `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE` để **xuyên cảm ứng hoàn toàn** — người chơi vuốt thả gạch trực tiếp qua lớp phủ như bình thường.
-     * Vẽ khung màu theo bước (`Bước 1` Xanh lá, `Bước 2` Vàng cam, `Bước 3` Xanh dương), đánh số `1 / 2 / 3` trên bàn cờ và làm nổi bật mảnh tương ứng ở khay bên dưới.
+### 3.2. Chụp màn hình và nhận diện
 
-### 3.4. Lộ trình Triển khai Chi tiết Cho Phase 3 (Android)
-* **Bước 3.1 — Module `:core` (Kotlin thuần + JUnit Tests):**
-  * Port `models`, `pieces`, `heuristics`, `solver` (`HeuristicSolver`, `MCTSSolver`) sang Kotlin dùng `ULong` / `ushr`.
-  * Viết bộ test JUnit đối chiếu kết quả bitboard, chỉ số heuristic và lời giải trên các thế cờ mẫu `examples/*.txt` khớp 100% với bản Python.
-* **Bước 3.2 — Module nhận diện hình ảnh (`vision`):**
-  * Port `CalibrationProfile`, `auto_detect_layout`, phân loại 64 ô CIE Lab/HSV và bộ tách 3 mảnh khay dưới sang Kotlin.
-  * Kiểm thử tự động trên tập ảnh chụp màn hình Android (đa dạng độ phân giải, có tai thỏ, khay trống 1–2 ô giữa lượt).
-* **Bước 3.3 — `MediaProjection` + `OverlayForegroundService` + UI:**
-  * Triển khai `MainActivity`, cơ chế ẩn-chụp-hiện `ImageReader`, `FloatingBubbleView`, `HintOverlayView` xuyên cảm ứng và màn hình hiệu chỉnh bằng thao tác chạm.
-* **Bước 3.4 — Kiểm thử thực tế trên thiết bị Android:**
-  * Test trên máy Android thật (hoặc Android Emulator), tinh chỉnh độ trễ ẩn-chụp, xử lý vòng đời Android 14+ khi token `MediaProjection` hết hạn hoặc xoay màn hình, và đóng gói file `.apk` cài đặt.
+- **SDK và quyền.** `minSdk = 26`, `compileSdk = 35` và `targetSdk = 35`. Người dùng cấp quyền hiển thị trên ứng dụng khác (`SYSTEM_ALERT_WINDOW`) và xác nhận chia sẻ màn hình mỗi khi bắt đầu phiên mới. Foreground Service khai báo kiểu `mediaProjection`. Quyền `POST_NOTIFICATIONS` trên Android 13 trở lên dùng để hiện trạng thái và nút dừng trong thông báo.
+- **Chụp theo yêu cầu.** Ứng dụng yêu cầu chia sẻ toàn bộ màn hình để giữ chung hệ tọa độ với lớp phủ. Khi người dùng chạm **Giải**, nút nổi và gợi ý được ẩn, ứng dụng chờ 60 ms, lấy một khung hình qua `ImageReader` rồi tách bề mặt nhận ảnh khỏi `VirtualDisplay`. Sau đó trợ lý hiện lại và vẽ kết quả mới.
+- **Tọa độ lớp phủ.** `HintOverlayView` dùng `FLAG_LAYOUT_IN_SCREEN`, `FLAG_LAYOUT_NO_LIMITS` và chế độ cutout `SHORT_EDGES` trên phiên bản hỗ trợ. Lớp phủ dùng `FLAG_NOT_TOUCHABLE` và `FLAG_NOT_FOCUSABLE`. Trên Android 12 trở lên, độ mờ cửa sổ nằm trong ngưỡng hệ thống cho phép thao tác đi xuyên qua.
+- **Nhận diện cục bộ.** `KotlinBoardVisionDetector` hiện thực `BoardVisionDetector`. `AutoDetectLayout` dò lưới 8×8 bằng ảnh tích phân. Bộ nhận diện lấy mẫu CIE Lab và HSV từ `PixelFrame`, dùng đóng hình thái 3×3 và thành phần liên thông để tách các mảnh ở ba vị trí khay. Khay có thể còn 1–3 mảnh giữa lượt.
+
+### 3.3. Điều khiển và hiệu chỉnh
+
+1. `MainActivity` hiển thị trạng thái quyền, cho chọn **Heuristic** hoặc **MCTS** và khởi chạy `OverlayForegroundService` sau khi Android cấp quyền chụp.
+2. `FloatingBubbleView` bám mép màn hình. Chạm **Giải** để chụp và tính lời giải. Nhấn giữ để mở các mục **Bước kế tiếp**, **Ẩn gợi ý / Hiện gợi ý**, **Sửa bàn cờ 8×8**, **Hiệu chỉnh khung** và **Tắt trợ lý**.
+3. `HintOverlayView` đánh số nước đi và làm nổi bật mảnh tương ứng trong khay. Các bước lần lượt dùng màu xanh lá, vàng cam và xanh dương.
+4. `CalibrationOverlay` mở ảnh vừa chụp và khung gợi ý tự động. Người dùng kéo hoặc đổi kích thước khung bàn cờ và khay. Hồ sơ `calibration_android.json` nằm trong dữ liệu riêng của ứng dụng, có cùng cấu trúc JSON với bản Windows và được lưu theo chiều xoay màn hình.
+5. Khi màn hình xoay, trợ lý bỏ gợi ý cũ và cập nhật kích thước capture trong phiên đang hoạt động. Khi Android thu hồi phiên chia sẻ, dịch vụ đóng lớp phủ. Người dùng mở Block Flex để xin quyền cho một phiên mới.
+
+### 3.4. Kết quả kiểm thử và đóng gói
+
+- **Module `:core`.** JUnit đối chiếu bitboard, chỉ số heuristic và chuỗi nước đi của cả hai bộ giải trên toàn bộ `examples/*.txt`. So sánh MCTS dùng seed và số lượt mô phỏng cố định.
+- **Nhận diện trên Android.** JUnit chạy trên ảnh dựng và ảnh chụp bàn cờ mẫu từ Emulator API 34, gồm nhiều độ phân giải, màn hình ngang, tai thỏ mô phỏng và các lượt còn 1–3 mảnh.
+- **Luồng trên thiết bị.** Emulator API 34 đã xác nhận chụp và giải, thao tác xuyên lớp phủ, chụp lại, sửa ô, lưu hiệu chỉnh, giải sau khi xoay và dọn lớp phủ khi hệ thống thu hồi phiên. Phạm vi xác minh là máy ảo với bàn cờ mẫu.
+- **APK debug.** Tác vụ `:app:assembleDebug` tạo `android/app/build/outputs/apk/debug/app-debug.apk`. Tác vụ kiểm thử và Lint được ghi trong [tài liệu Android](android/README.md).
